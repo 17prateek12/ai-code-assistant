@@ -9,6 +9,7 @@ import { RepositoryMemoryService } from "../intelligence/repositoryMemoryService
 import { RepositoryGraphService } from "../intelligence/repositoryGraphService";
 import { DiagnosticService } from "../context/diagnosticService";
 import { DiagnosticFileExtractor } from "../context/diagnosticFileExtractor";
+import { RepositoryIndexService } from "../context/repositoryIndexService";
 
 export class AIOrchestrator {
 
@@ -17,7 +18,6 @@ export class AIOrchestrator {
     private workflowEngine = new WorkflowEngine();
     private gitAgentService = new GitAgentCliService();
     private repositoryMemoryService = new RepositoryMemoryService();
-    private graphService = new RepositoryGraphService();
     private diagnosticService = new DiagnosticService();
     private diagnosticFileExtractor =
     new DiagnosticFileExtractor();
@@ -66,15 +66,10 @@ console.log(
                     await this.gitAgentService
                         .onboardRepository();
 
-                const graph =
-                    await this.graphService
-                        .buildGraph();
+                await RepositoryIndexService.getInstance().rebuildIndex();
 
                 this.repositoryMemoryService
                     .saveOnboarding(result);
-
-                this.repositoryMemoryService
-                    .saveGraph(graph);
 
                 callbacks.onToken(result);
 
@@ -107,9 +102,9 @@ console.log(
             .slice(0, 10)
             .join("\n");
 
-    const graph =
-        await this.graphService
-            .buildGraph();
+    const indexService = RepositoryIndexService.getInstance();
+    await indexService.initialize();
+    const graph = Array.from(indexService.getIndex().values());
 
     const partialReviews: string[] = [];
 
@@ -543,6 +538,22 @@ ${finalDebugResponse}
             
             const context = this.contextService.getActiveFileContext();
             const finalMessages = await this.promptBuilder.buildMessages(messages, context);
+
+            // Zero-Token Interceptor: bypass LLM if prompt builder returned a missing-file refusal
+            const isRefusal = finalMessages.length === 2 && 
+                              finalMessages[0].role === "system" && 
+                              finalMessages[0].content.includes("You MUST respond exactly with:");
+                              
+            if (isRefusal) {
+                console.log("[Orchestrator] Intercepted missing-file refusal. Bypassing LLM API.");
+                const rawRefusal = finalMessages[0].content;
+                const match = rawRefusal.match(/"([^"]+)"/);
+                const refusalText = match ? match[1] : "I could not locate the requested file in the workspace.";
+                
+                callbacks.onToken(refusalText);
+                callbacks.onComplete();
+                return;
+            }
 
             await provider.streamChat(
                 finalMessages,

@@ -11,6 +11,10 @@ import { ContextBudgetManager } from "../context/contextBudgetManager";
 import { FileService } from "../context/fileService";
 import { ConversationIntentParser } from "../context/conversationIntentParser";
 import { ChatHistoryManager } from "../context/chatHistoryManager";
+import { FileIntentParser } from "./fileIntentParser";
+import { PathIntentParser } from "../context/pathIntentParser";
+import { SymbolIntentParser } from "../context/symbolIntentParser";
+import * as path from "path";
 
 export class PromptBuilder {
     private workspaceService = new WorkspaceService();
@@ -47,6 +51,65 @@ export class PromptBuilder {
         const diagnosticFiles = this.diagnosticFileExtractor.extractFiles(diagnostics);
         const retrievalResult = await this.retrievalOrchestrator.retrieve(latestUserMessage?.content || "");
         console.log("Diagnostic Files ", diagnosticFiles);
+
+        const fileIntentParser = new FileIntentParser();
+        const pathIntentParser = new PathIntentParser();
+        const symbolIntentParser = new SymbolIntentParser();
+        const queryText = latestUserMessage?.content || "";
+        const requestedFiles = fileIntentParser.extractFileName(queryText);
+        const requestedPath = pathIntentParser.extractPath(queryText);
+        const requestedSymbol = symbolIntentParser.extractSymbol(queryText);
+
+        const requestedMissingFiles: string[] = [];
+        if (requestedPath) {
+            const basename = path.basename(requestedPath);
+            const hasPath = retrievalResult.contexts.some(ctx => 
+                ctx.source.toLowerCase().includes(basename.toLowerCase())
+            );
+            if (!hasPath) {
+                requestedMissingFiles.push(requestedPath);
+            }
+        }
+        for (const fileName of requestedFiles) {
+            const hasFile = retrievalResult.contexts.some(ctx => 
+                ctx.source.toLowerCase().includes(fileName.toLowerCase())
+            );
+            if (!hasFile) {
+                requestedMissingFiles.push(fileName);
+            }
+        }
+
+        // Intercept if explicitly requested file/symbol not resolved at all
+        const isExplicitRequest = requestedFiles.length > 0 || requestedPath || requestedSymbol;
+        if (isExplicitRequest && retrievalResult.contexts.length === 0) {
+            console.log("[PromptBuilder] Explicit file/symbol request but 0 contexts retrieved. Intercepting with refusal.");
+            const missingTarget = requestedPath || requestedFiles.join(", ") || requestedSymbol || "";
+            const systemMessages: ChatMessage = {
+                role: "system",
+                content: `You are a code assistant. The user requested explanation for '${missingTarget}', but this file or symbol could not be found in the current workspace.
+                
+                You MUST respond exactly with:
+                "I could not locate '${missingTarget}' in the workspace. Please check the spelling or ensure the file is open."`
+            };
+            return [
+                systemMessages,
+                latestUserMessage || { role: "user", content: queryText }
+            ];
+        }
+
+        let missingFilesWarning = "";
+        if (requestedMissingFiles.length > 0) {
+            missingFilesWarning = `
+⚠️ CRITICAL WARNING: The user explicitly asked about the following files/paths:
+${requestedMissingFiles.map(f => `- ${f}`).join("\n")}
+
+These files COULD NOT be found or resolved in the workspace.
+You MUST:
+- Explicitly tell the user: "I could not find the file/path [name] in the codebase."
+- Explain that you do not have access to it or it does not exist in the active workspace.
+- **NEVER** guess, assume, or hallucinate the content or structure of these missing files. Do not make up any code or UI layout for them.
+`;
+        }
         
 
         const workspaceSummary = await this.workspaceService.getWorkSpaceSummary();
@@ -190,6 +253,8 @@ export class PromptBuilder {
             role: "system",
             content: `
             You are a repository-aware AI coding assistant.
+
+            ${missingFilesWarning}
 
 You MUST prioritize retrieved repository context over general knowledge.
 

@@ -10,7 +10,7 @@ export class AdaptiveBudgetManager {
             }
             return {
                 ...block,
-                content: block.content.slice(1, block.maxChars) + "\n\n[TRUNCATED]",
+                content: block.content.slice(0, block.maxChars) + "\n\n[TRUNCATED]",
             };
         });
     }

@@ -21,7 +21,7 @@ export class OpenAIProvider
 
         this.client =
             new OpenAI({
-                apiKey: "",
+                apiKey: apiKey || process.env.OPENAI_API_KEY || "",
             });
     }
 

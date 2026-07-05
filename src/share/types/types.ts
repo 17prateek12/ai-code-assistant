@@ -119,3 +119,9 @@ export interface ReviewResult {
     score?: number;
     generatedAt: number;
 }    
+
+export interface TraversedContext {
+    filePath: string;
+    content: string;
+    depth: number;
+}

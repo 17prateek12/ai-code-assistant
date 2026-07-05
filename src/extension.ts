@@ -1,8 +1,13 @@
 import * as vscode from 'vscode';
 import { AISidebarProvider } from './sidebar/AISidebarProvider';
+import { RepositoryIndexService } from './context/repositoryIndexService';
 
 export async function activate(context: vscode.ExtensionContext) {
 	
+	const indexService = RepositoryIndexService.getInstance();
+	indexService.initialize().catch((err) => {
+		console.error("RepositoryIndexService initialization failed:", err);
+	});
 
 	const setApiKeyCommand = vscode.commands.registerCommand(
 		"hybrid-ai-assistant.setApiKey",
@@ -56,4 +61,6 @@ export async function activate(context: vscode.ExtensionContext) {
 }
 
 // This method is called when your extension is deactivated
-export function deactivate() { }
+export function deactivate() {
+	RepositoryIndexService.getInstance().dispose();
+}

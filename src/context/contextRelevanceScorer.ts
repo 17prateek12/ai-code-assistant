@@ -39,7 +39,7 @@ export class ContextRelevanceScore {
         }
 
         //short focus content
-        if (context.content.length > 3000) {
+        if (context.content.length < 3000) {
             score += 10;
         }
         return score;

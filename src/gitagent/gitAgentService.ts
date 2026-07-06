@@ -2,7 +2,7 @@ import { exec } from "child_process";
 import { promisify } from "util";
 import * as vscode from "vscode";
 import { WorkspaceService } from "../context/workspaceService";
-import { RepositoryGraphService } from "../intelligence/repositoryGraphService";
+import { RepositoryIndexService } from "../context/repositoryIndexService";
 import * as fs from "fs";
 import * as path from "path";
 
@@ -11,7 +11,7 @@ const execAsync = promisify(exec);
 export class GitAgentCliService {
 
     private workspaceService = new WorkspaceService();
-    private graphService = new RepositoryGraphService();
+    private indexService = RepositoryIndexService.getInstance();
 
     async getDiagnosticFilesContent(
     files: string[]
@@ -211,7 +211,8 @@ ${content}
     async onboardRepository() {
 
         const files = await this.workspaceService.getWorkSpaceSummary();
-        const graph = await this.graphService.buildGraph();
+        await this.indexService.initialize();
+        const graph = Array.from(this.indexService.getIndex().values());
 
         return `
 Repository analysis complete.

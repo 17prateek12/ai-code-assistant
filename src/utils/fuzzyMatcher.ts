@@ -31,23 +31,22 @@ export class FuzzyMatcher {
     matches(
         query: string,
         target: string
-    ) {
-        query = query.toLowerCase();
-        target = target.toLowerCase();
+    ): boolean {
+        query = query.toLowerCase().trim();
+        target = target.toLowerCase().trim();
 
-        //Exact
-        if (query.includes(target)) {
+        // Exact match
+        if (query === target) {
             return true;
         }
 
-        // Word similarity
-        const words = query.split(/\s+/);
-        for (const word of words) {
-            const score = this.distance(word, target);
-            if (score <= 2) {
-                return true;
-            }
+        // Only allow "contains" matching if the lengths are very close (typos/prefixes within length difference of 2)
+        if (Math.abs(query.length - target.length) <= 2 && (query.includes(target) || target.includes(query))) {
+            return true;
         }
-        return false;
+
+        // Levenshtein distance check (max edit distance of 2 for typos)
+        const score = this.distance(query, target);
+        return score <= 2;
     }
 }

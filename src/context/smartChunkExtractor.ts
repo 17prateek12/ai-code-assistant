@@ -1,10 +1,35 @@
+import { RepositoryIndexService } from "./repositoryIndexService";
+
 export class SmartChunkExtractor {
 
     extractRelevantContent(
         content: string,
-        query: string
-    ) {
+        query: string,
+        filePath?: string,
+        queryEmbedding?: number[]
+    ): string {
+        // Try semantic AST chunk extraction first if index and query embedding are available
+        if (filePath && queryEmbedding) {
+            const indexService = RepositoryIndexService.getInstance();
+            const embeddingService = indexService.getEmbeddingService();
+            if (embeddingService) {
+                // Get cached chunks for the file
+                const relevantChunks = embeddingService.getRelevantChunks(queryEmbedding, 100);
+                const fileChunks = relevantChunks.filter(c => c.filePath === filePath && c.score >= 0.35);
 
+                if (fileChunks.length > 0) {
+                    console.log(`[SmartChunkExtractor] Semantic chunks matched for ${filePath}: ${fileChunks.length} chunks.`);
+                    // Sort chunks by line numbers to keep code sequential
+                    const sortedChunks = fileChunks.sort((a, b) => a.chunk.startLine - b.chunk.startLine);
+                    
+                    return sortedChunks.map(c => 
+                        `// [Lines ${c.chunk.startLine}-${c.chunk.endLine}] Code Block (Semantic Match Similarity: ${c.score.toFixed(3)})\n${c.chunk.text}`
+                    ).join("\n\n");
+                }
+            }
+        }
+
+        // Fallback to keyword-based sliding window if no semantic chunks matched or indexed
         const lines = content.split("\n");
 
         const queryWords = query

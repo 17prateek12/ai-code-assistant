@@ -2,13 +2,31 @@ import * as vscode from 'vscode';
 import { AISidebarProvider } from './sidebar/AISidebarProvider';
 import { RepositoryIndexService } from './context/repositoryIndexService';
 import { InlineEditController } from './editor/inlineEditController';
+import { InlineCompletionProvider } from './editor/inlineCompletionProvider';
 
 export async function activate(context: vscode.ExtensionContext) {
 	
 	const indexService = RepositoryIndexService.getInstance();
-	indexService.initialize().catch((err) => {
+	indexService.initialize(context).catch((err) => {
 		console.error("RepositoryIndexService initialization failed:", err);
 	});
+
+	// Register ghost-text inline completions provider
+	const inlineCompletionProvider = new InlineCompletionProvider(context);
+	const completionDisposable = vscode.languages.registerInlineCompletionItemProvider(
+		[
+			{ scheme: 'file', language: 'typescript' },
+			{ scheme: 'file', language: 'javascript' },
+			{ scheme: 'file', language: 'typescriptreact' },
+			{ scheme: 'file', language: 'javascriptreact' },
+			{ scheme: 'untitled', language: 'typescript' },
+			{ scheme: 'untitled', language: 'javascript' },
+			{ scheme: 'untitled', language: 'typescriptreact' },
+			{ scheme: 'untitled', language: 'javascriptreact' }
+		],
+		inlineCompletionProvider
+	);
+	context.subscriptions.push(completionDisposable);
 
 	const setApiKeyCommand = vscode.commands.registerCommand(
 		"hybrid-ai-assistant.setApiKey",

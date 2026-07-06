@@ -11,7 +11,7 @@ export interface ChatMessage {
 
 export interface StreamCallbacks {
     onToken: (token: string) => void;
-    onComplete: () => void;
+    onComplete: (metrics?: { inputTokens: number; outputTokens: number; cost: number }) => void;
     onError: (error: Error) => void;
 }
 

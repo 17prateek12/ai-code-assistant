@@ -3,6 +3,7 @@ import * as path from "path";
 import * as fs from "fs";
 import * as ts from "typescript";
 import { DependacyResolver } from "./dependencyResolver";
+import { EmbeddingService } from "./embeddingService";
 
 export interface IndexNode {
     filePath: string;
@@ -17,6 +18,7 @@ export class RepositoryIndexService {
 
     private index: Map<string, IndexNode> = new Map();
     private symbolToPath: Map<string, string> = new Map();
+    private embeddingService: EmbeddingService | null = null;
     
     private watcher: vscode.FileSystemWatcher | null = null;
     private isInitialized = false;
@@ -46,8 +48,11 @@ export class RepositoryIndexService {
      * Initializes the index by loading the JSON cache, or performs a full scan if cache is missing.
      * Starts the file watchers to keep it updated incrementally.
      */
-    public async initialize(): Promise<void> {
+    public async initialize(context?: vscode.ExtensionContext): Promise<void> {
         if (this.isInitialized) return;
+        if (context) {
+            this.embeddingService = new EmbeddingService(context);
+        }
 
         const cachePath = this.getCacheFilePath();
         let isStale = false;
@@ -168,6 +173,10 @@ export class RepositoryIndexService {
                 dependencies: [],
                 symbols: parsed.symbols
             });
+
+            if (this.embeddingService) {
+                await this.embeddingService.indexFile(filePath);
+            }
         } catch (error) {
             console.error(`Failed to index file ${filePath}:`, error);
         }
@@ -323,6 +332,10 @@ export class RepositoryIndexService {
 
     public getSymbolToPath(): Map<string, string> {
         return this.symbolToPath;
+    }
+
+    public getEmbeddingService(): EmbeddingService | null {
+        return this.embeddingService;
     }
 
     public getFilePathForSymbol(symbolName: string): string | undefined {

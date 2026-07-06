@@ -6,6 +6,8 @@ export interface GitAgentConfig {
     model?: string;
     temperature?: number;
     rules?: string[];
+    hooks_pre_commit?: string;
+    hooks_post_commit?: string;
 }
 
 export class GitAgentLoader {

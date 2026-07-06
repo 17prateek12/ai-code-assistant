@@ -15,6 +15,8 @@ import { ContextDeduplicator } from "../contextDeduplicator";
 import { PathIntentParser } from "../pathIntentParser";
 import { RepositoryPathResolver } from "../repositoryPathResolver";
 import { PriorityQueue } from "../../utils/priorityQueue";
+import { HybridRetrievalEngine } from "./hybridRetrievalEngine";
+import { AuditLogger } from "../../telemetry/auditLogger";
 
 export class GraphRetrievalOrchestrator {
     private fileService = new FileService();
@@ -40,67 +42,33 @@ export class GraphRetrievalOrchestrator {
 
         await this.indexService.initialize();
 
-        // 1. Gather Entry Points
-        const requestedFiles = this.fileIntentParser.extractFileName(query);
+        // Precompute query embedding to reuse for RRF and chunk filtering
+        let queryEmbedding: number[] | undefined;
+        const embeddingService = this.indexService.getEmbeddingService();
+        if (embeddingService) {
+            try {
+                queryEmbedding = await embeddingService.getQueryEmbedding(query);
+            } catch (err) {
+                console.error("[GraphRetrievalOrchestrator] Query embedding generation failed:", err);
+            }
+        }
+
+        // 1. Gather Entry Points via HybridRetrievalEngine
         const requestedSymbol = this.symbolIntentParser.extractSymbol(query);
-        const requestedPath = this.pathIntentParser.extractPath(query);
+        console.log("[Graph RAG] Resolving hybrid entry points for query:", query);
 
-        console.log("[Graph RAG] Initializing retrieval entries for query:", query);
+        const hybridEngine = new HybridRetrievalEngine();
+        const entryNodes = await hybridEngine.retrieveRelevantFiles(query, 10, queryEmbedding);
 
-        // A. Resolve explicitly requested path
-        if (requestedPath) {
-            const resolution = await this.repositoryPathResolver.resolve(requestedPath);
-            if (resolution.bestMatch) {
-                queue.enqueue(resolution.bestMatch.uri.fsPath, 100);
-                console.log("[Graph RAG] Enqueued explicit path entry:", resolution.bestMatch.uri.fsPath);
-            }
-        }
+        AuditLogger.logEvent("retrieval_started", { 
+            query, 
+            entryNodes: entryNodes.map(e => ({ path: e.filePath, score: e.score, source: e.source })) 
+        });
 
-        // B. Resolve requested files
-        for (const fileName of requestedFiles) {
-            const resolution = await this.repositoryPathResolver.resolve(fileName);
-            if (resolution.bestMatch) {
-                queue.enqueue(resolution.bestMatch.uri.fsPath, 95);
-                console.log("[Graph RAG] Enqueued explicit file entry:", resolution.bestMatch.uri.fsPath);
-            }
-        }
-
-        // C. Resolve requested symbol defining file
-        if (requestedSymbol) {
-            const definingFile = this.indexService.getFilePathForSymbol(requestedSymbol);
-            if (definingFile) {
-                queue.enqueue(definingFile, 100);
-                console.log(`[Graph RAG] Enqueued symbol defining file for '${requestedSymbol}' (Local Cache):`, definingFile);
-            } else {
-                try {
-                    console.log(`[Graph RAG] Symbol '${requestedSymbol}' not in local index. Querying VS Code Language Server...`);
-                    const nativeSymbols = await vscode.commands.executeCommand<vscode.SymbolInformation[]>(
-                        "vscode.executeWorkspaceSymbolProvider",
-                        requestedSymbol
-                    );
-
-                    if (nativeSymbols && nativeSymbols.length > 0) {
-                        const exactMatch = nativeSymbols.find(sym => 
-                            sym.name.toLowerCase() === requestedSymbol.toLowerCase()
-                        );
-                        const matchedSymbol = exactMatch || nativeSymbols[0];
-                        const filePath = matchedSymbol.location.uri.fsPath;
-                        
-                        queue.enqueue(filePath, 100);
-                        console.log(`[Graph RAG] Enqueued symbol defining file for '${requestedSymbol}' (Language Server):`, filePath);
-                    }
-                } catch (err) {
-                    console.error("[Graph RAG] VS Code Workspace Symbol Provider lookup failed:", err);
-                }
-            }
-        }
-
-        // D. Resolve semantic matches (keyword-based file search)
-        const semanticMatches = await this.semanticSearchService.searchRelevantFiles(query);
-        for (const file of semanticMatches.slice(0, 3)) {
-            // Assign lower initial score for keyword files
-            queue.enqueue(file.fsPath, 75);
-            console.log("[Graph RAG] Enqueued keyword match entry:", file.fsPath);
+        for (const entry of entryNodes) {
+            // RRF score scaled up to establish stable priority queues
+            queue.enqueue(entry.filePath, Math.round(entry.score * 1000));
+            console.log(`[Graph RAG] Enqueued hybrid entry node: ${entry.filePath} (RRF Score: ${entry.score.toFixed(4)}, Source: ${entry.source})`);
         }
 
         let totalRetrievedChars = 0;
@@ -135,7 +103,7 @@ export class GraphRetrievalOrchestrator {
                 }
 
                 if (!symbolExtracted) {
-                    extractedContent = this.smartChunkExtractor.extractRelevantContent(rawContent, query);
+                    extractedContent = this.smartChunkExtractor.extractRelevantContent(rawContent, query, currentPath, queryEmbedding);
                 }
 
                 // Truncate based on priority score budget
@@ -184,10 +152,34 @@ export class GraphRetrievalOrchestrator {
 
         // 3. Deduplication & Confidence Calculations
         const deduplicatedContexts = this.contextDeduplicator.deduplicate(retrievedContexts);
+        
+        const explicitCount = entryNodes.filter(e => e.source === 'symbol' || e.source === 'path').length;
+        const semanticCount = entryNodes.filter(e => e.source === 'vector' || e.source === 'hybrid').length;
+        
+        const hasSymbol = entryNodes.some(e => e.source === 'symbol');
+        const hasPath = entryNodes.some(e => e.source === 'path');
+        const hasVector = entryNodes.some(e => e.source === 'vector' || e.source === 'hybrid');
+
         const confidenceResult = this.confidenceService.calculate(
-            requestedFiles.length + (requestedSymbol ? 1 : 0),
-            semanticMatches.length
+            explicitCount,
+            semanticCount,
+            { symbol: hasSymbol, path: hasPath, vector: hasVector }
         );
+
+        if (entryNodes.length > 0) {
+            const topNode = entryNodes[0];
+            if (topNode.source === 'symbol' || topNode.source === 'path' || topNode.source === 'vector') {
+                this.confidenceService.reinforceSuccess(topNode.source);
+            }
+        }
+
+        AuditLogger.logEvent("retrieval_completed", {
+            query,
+            visitedCount: visited.size,
+            retrievedChars: totalRetrievedChars,
+            contextsCount: deduplicatedContexts.length,
+            confidence: confidenceResult.confidence
+        });
 
         return {
             contexts: deduplicatedContexts,

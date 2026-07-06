@@ -31,7 +31,7 @@ export class AIOrchestrator {
         messages: ChatMessage[],
         callbacks: {
             onToken: (token: string) => void;
-            onComplete: () => void;
+            onComplete: (metrics?: { inputTokens: number; outputTokens: number; cost: number }) => void;
             onError: (error: Error) => void;
         }
     ) {
@@ -537,7 +537,7 @@ ${finalDebugResponse}
 
             
             const context = this.contextService.getActiveFileContext();
-            const finalMessages = await this.promptBuilder.buildMessages(messages, context);
+            const finalMessages = await this.promptBuilder.buildMessages(messages, context, this.providerManager.getProvider());
 
             // Zero-Token Interceptor: bypass LLM if prompt builder returned a missing-file refusal
             const isRefusal = finalMessages.length === 2 && 

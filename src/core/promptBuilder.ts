@@ -33,7 +33,8 @@ export class PromptBuilder {
 
     async buildMessages(
         messages: ChatMessage[],
-        context: any
+        context: any,
+        provider?: any
     ) {
         GitAgentLoader.getInstance().loadWorkspaceConfig();
         const latestUserMessage = messages.filter((m) => m.role === "user").at(-1);
@@ -310,7 +311,7 @@ Always ground responses in retrieved repository files.
             ${formattedContext}
             `,
         };
-        const optimizedMessage = this.chatHistoryManager.optimize(messages);
+        const optimizedMessage = await this.chatHistoryManager.optimize(messages, provider);
 
         console.log(
             "Original messages:",

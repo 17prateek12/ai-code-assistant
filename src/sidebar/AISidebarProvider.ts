@@ -1,6 +1,11 @@
 import * as vscode from "vscode";
 import { AIOrchestrator } from "../core/orchestrator";
 import { ProviderManager } from "../providers/providerManager";
+import { CodebaseScanner } from "../workflows/codebaseScanner";
+import { IncrementalReviewer } from "../workflows/incrementalReviewer";
+import { GitAgentMemoryManager } from "../workflows/gitagentMemory";
+import { DiagnosticFixer } from "../workflows/diagnosticFixer";
+import { SymbolExplainer } from "../workflows/symbolExplainer";
 
 export class AISidebarProvider implements vscode.WebviewViewProvider {
     public static readonly viewType = "ai.chat";
@@ -92,6 +97,166 @@ export class AISidebarProvider implements vscode.WebviewViewProvider {
                         "Missing Anthropic API Key"
                     );
 
+                    return;
+                }
+
+                const messages = message.payload.messages;
+                const latestMsg = messages.filter((m: any) => m.role === "user").at(-1);
+                const queryText = latestMsg?.content?.trim() || "";
+
+                if (queryText.startsWith("/doc")) {
+                    try {
+                        const scanner = new CodebaseScanner(this.context);
+                        webviewView.webview.postMessage({
+                            type: "token",
+                            payload: "⚙️ Starting Map-Reduce codebase skeleton scan...\n"
+                        });
+
+                        const report = await scanner.generateDocumentation((token) => {
+                            webviewView.webview.postMessage({
+                                type: "token",
+                                payload: token
+                            });
+                        });
+
+                        webviewView.webview.postMessage({
+                            type: "token",
+                            payload: "\n\n📄 **Documentation Report saved to `architecture_report.md`**"
+                        });
+                    } catch (err) {
+                        webviewView.webview.postMessage({
+                            type: "token",
+                            payload: `\n\n❌ Error: ${(err as Error).message}`
+                        });
+                    }
+                    webviewView.webview.postMessage({
+                        type: "complete"
+                    });
+                    return;
+                }
+
+                if (queryText.startsWith("/review")) {
+                    try {
+                        const reviewer = new IncrementalReviewer(this.context);
+                        webviewView.webview.postMessage({
+                            type: "token",
+                            payload: "🔍 Analyzing git diff and compiler diagnostics...\n"
+                        });
+
+                        const report = await reviewer.runReview((token) => {
+                            webviewView.webview.postMessage({
+                                type: "token",
+                                payload: token
+                            });
+                        });
+
+                        webviewView.webview.postMessage({
+                            type: "token",
+                            payload: "\n\n📄 **Incremental Code Review saved to `review_report.md`**"
+                        });
+                    } catch (err) {
+                        webviewView.webview.postMessage({
+                            type: "token",
+                            payload: `\n\n❌ Error: ${(err as Error).message}`
+                        });
+                    }
+                    webviewView.webview.postMessage({
+                        type: "complete"
+                    });
+                    return;
+                }
+
+                if (queryText.startsWith("/explain")) {
+                    const symbol = queryText.substring("/explain".length).trim();
+                    if (!symbol) {
+                        webviewView.webview.postMessage({
+                            type: "token",
+                            payload: "❌ Error: Please specify a symbol to explain. Example: `/explain check-types`"
+                        });
+                    } else {
+                        try {
+                            const explainer = new SymbolExplainer(this.context);
+                            webviewView.webview.postMessage({
+                                type: "token",
+                                payload: `⚙️ Querying codebase index for "${symbol}"...\n`
+                            });
+
+                            await explainer.explainSymbol(symbol, (token) => {
+                                webviewView.webview.postMessage({
+                                    type: "token",
+                                    payload: token
+                                });
+                            });
+                        } catch (err) {
+                            webviewView.webview.postMessage({
+                                type: "token",
+                                payload: `\n\n❌ Error: ${(err as Error).message}`
+                            });
+                        }
+                    }
+                    webviewView.webview.postMessage({
+                        type: "complete"
+                    });
+                    return;
+                }
+
+                if (queryText.startsWith("/diagnose")) {
+                    try {
+                        const fixer = new DiagnosticFixer(this.context);
+                        webviewView.webview.postMessage({
+                            type: "token",
+                            payload: "⚙️ Starting active workspace diagnostics check...\n"
+                        });
+
+                        await fixer.runFix((token) => {
+                            webviewView.webview.postMessage({
+                                type: "token",
+                                payload: token
+                            });
+                        });
+                    } catch (err) {
+                        webviewView.webview.postMessage({
+                            type: "token",
+                            payload: `\n\n❌ Error: ${(err as Error).message}`
+                        });
+                    }
+                    webviewView.webview.postMessage({
+                        type: "complete"
+                    });
+                    return;
+                }
+
+                if (queryText.startsWith("/remember")) {
+                    const fact = queryText.substring("/remember".length).trim();
+                    if (!fact) {
+                        webviewView.webview.postMessage({
+                            type: "token",
+                            payload: "❌ Error: Please specify a fact to remember. Example: `/remember Use HSL tailored colors for CSS styling`"
+                        });
+                    } else {
+                        try {
+                            const memoryManager = new GitAgentMemoryManager(this.context);
+                            webviewView.webview.postMessage({
+                                type: "token",
+                                payload: `🧠 Saving fact: "${fact}"...\n`
+                            });
+
+                            const gitResult = await memoryManager.remember(fact);
+
+                            webviewView.webview.postMessage({
+                                type: "token",
+                                payload: `\n✅ **Memory saved!**\n💾 ${gitResult}`
+                            });
+                        } catch (err) {
+                            webviewView.webview.postMessage({
+                                type: "token",
+                                payload: `\n\n❌ Error: ${(err as Error).message}`
+                            });
+                        }
+                    }
+                    webviewView.webview.postMessage({
+                        type: "complete"
+                    });
                     return;
                 }
 

@@ -14,6 +14,8 @@ import { ChatHistoryManager } from "../context/chatHistoryManager";
 import { FileIntentParser } from "./fileIntentParser";
 import { PathIntentParser } from "../context/pathIntentParser";
 import { SymbolIntentParser } from "../context/symbolIntentParser";
+import { GitAgentLoader } from "../workflows/gitagentLoader";
+import { GitAgentMemoryManager } from "../workflows/gitagentMemory";
 import * as path from "path";
 
 export class PromptBuilder {
@@ -27,14 +29,16 @@ export class PromptBuilder {
     private fileService = new FileService();
     private chatHistoryManager = new ChatHistoryManager();
     private conversationIntentParser = new ConversationIntentParser();
+    private memoryManager = new GitAgentMemoryManager(undefined as any);
 
     async buildMessages(
         messages: ChatMessage[],
         context: any
     ) {
-
+        GitAgentLoader.getInstance().loadWorkspaceConfig();
         const latestUserMessage = messages.filter((m) => m.role === "user").at(-1);
         const isCasual = this.conversationIntentParser.isCausal(latestUserMessage?.content || "");
+        console.log(`[ConversationIntent] Query: "${latestUserMessage?.content}" - isCasual: ${isCasual}`);
         if (isCasual) {
             const systemMessages:ChatMessage =  {
                     role: "system",
@@ -192,6 +196,13 @@ You MUST:
             },
 
             {
+                priority: 85,
+                label: "AI Memories",
+                content: this.memoryManager.readMemoryContent() || "None",
+                maxChars: 4000,
+            },
+
+            {
                 priority: 70,
                 label: "Workspace Summary",
                 content: workspaceSummary.join("\n"),
@@ -249,10 +260,19 @@ You MUST:
         `;
         }
 
+        const loader = GitAgentLoader.getInstance();
+        const soul = loader.getSoul();
+        const rules = loader.getRules();
+
+        const soulContext = soul ? `\nAI Persona / Soul:\n${soul}\n` : "";
+        const rulesContext = rules ? `\n            ${rules.split("\n").map(line => "- " + line).join("\n            ")}\n` : "";
+
         const systemMessage: ChatMessage = {
             role: "system",
             content: `
             You are a repository-aware AI coding assistant.
+
+            ${soulContext}
 
             ${missingFilesWarning}
 
@@ -272,6 +292,7 @@ Always ground responses in retrieved repository files.
             Use only retrieved context and conversation history.
 
             Rules:
+            ${rulesContext}
             - Never assume files, functions, APIs, or architecture exist unless retrieved
             - Clearly separate verified facts from assumptions
             - Prefer phrases like:

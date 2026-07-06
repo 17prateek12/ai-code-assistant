@@ -19,9 +19,8 @@ export class PriorityQueue<T> {
         }
     }
 
-    dequeue(): T | undefined {
-        const item = this.items.shift();
-        return item ? item.element : undefined;
+    dequeue(): { element: T; priority: number } | undefined {
+        return this.items.shift();
     }
 
     peek(): T | undefined {

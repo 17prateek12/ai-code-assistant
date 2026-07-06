@@ -44,6 +44,38 @@
       {
         "command": "hybrid-ai-assistant.helloWorld",
         "title": "Hello World"
+      },
+      {
+        "command": "hybrid-ai-assistant.inlineEdit",
+        "title": "AI Assistant: Inline Edit Code"
+      },
+      {
+        "command": "hybrid-ai-assistant.acceptInlineEdit",
+        "title": "AI Assistant: Accept Inline Edit"
+      },
+      {
+        "command": "hybrid-ai-assistant.rejectInlineEdit",
+        "title": "AI Assistant: Reject Inline Edit"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "hybrid-ai-assistant.inlineEdit",
+        "key": "ctrl+i",
+        "mac": "cmd+i",
+        "when": "editorTextFocus && !editorReadonly"
+      },
+      {
+        "command": "hybrid-ai-assistant.acceptInlineEdit",
+        "key": "ctrl+enter",
+        "mac": "cmd+enter",
+        "when": "editorTextFocus && !editorReadonly && hybrid-ai-assistant.isInlineEditing"
+      },
+      {
+        "command": "hybrid-ai-assistant.rejectInlineEdit",
+        "key": "escape",
+        "mac": "escape",
+        "when": "editorTextFocus && !editorReadonly && hybrid-ai-assistant.isInlineEditing"
       }
     ]
   },

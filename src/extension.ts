@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { AISidebarProvider } from './sidebar/AISidebarProvider';
 import { RepositoryIndexService } from './context/repositoryIndexService';
+import { InlineEditController } from './editor/inlineEditController';
 
 export async function activate(context: vscode.ExtensionContext) {
 	
@@ -44,6 +45,33 @@ export async function activate(context: vscode.ExtensionContext) {
 	console.log('Congratulations, your extension "hybrid-ai-assistant" is now active!');
 	const provider = new AISidebarProvider(context.extensionUri, context);
 
+	const inlineEditController = new InlineEditController(context);
+	const inlineEditCommand = vscode.commands.registerCommand(
+		"hybrid-ai-assistant.inlineEdit",
+		async () => {
+			const editor = vscode.window.activeTextEditor;
+			if (!editor) {
+				vscode.window.showErrorMessage("No active text editor open.");
+				return;
+			}
+			await inlineEditController.triggerInlineEdit(editor);
+		}
+	);
+
+	const acceptInlineEditCommand = vscode.commands.registerCommand(
+		"hybrid-ai-assistant.acceptInlineEdit",
+		async () => {
+			await inlineEditController.accept();
+		}
+	);
+
+	const rejectInlineEditCommand = vscode.commands.registerCommand(
+		"hybrid-ai-assistant.rejectInlineEdit",
+		async () => {
+			await inlineEditController.reject();
+		}
+	);
+
 	const disposable = vscode.commands.registerCommand('hybrid-ai-assistant.helloWorld', () => {
 		vscode.window.showInformationMessage('Hello World from hybrid-ai-assistant!');
 
@@ -53,6 +81,9 @@ export async function activate(context: vscode.ExtensionContext) {
 		disposable,
 		setApiKeyCommand,
 		deleteApiKeyCommand,
+		inlineEditCommand,
+		acceptInlineEditCommand,
+		rejectInlineEditCommand,
 		vscode.window.registerWebviewViewProvider(
 			AISidebarProvider.viewType,
 			provider

@@ -50,7 +50,46 @@ export class RepositoryIndexService {
         if (this.isInitialized) return;
 
         const cachePath = this.getCacheFilePath();
+        let isStale = false;
+
         if (fs.existsSync(cachePath)) {
+            try {
+                const cacheStats = fs.statSync(cachePath);
+                
+                // 1. Check if .git/HEAD has been modified since the cache was built
+                const gitHeadPath = path.join(this.getWorkspaceRoot(), ".git", "HEAD");
+                if (fs.existsSync(gitHeadPath)) {
+                    const gitStats = fs.statSync(gitHeadPath);
+                    if (gitStats.mtimeMs > cacheStats.mtimeMs) {
+                        console.log("[RepositoryIndex] Cache is stale (.git/HEAD is newer than cache). Auto-rebuilding...");
+                        isStale = true;
+                    }
+                }
+
+                // 2. Validate current workspace file count against cached file count
+                if (!isStale) {
+                    const activeFiles = await vscode.workspace.findFiles(
+                        "**/*.{ts,tsx,js,jsx}",
+                        "**/{node_modules,dist,build,out,.git,.vscode}/**",
+                        2000
+                    );
+                    
+                    const raw = fs.readFileSync(cachePath, "utf-8");
+                    const parsed = JSON.parse(raw);
+                    const cachedCount = Object.keys(parsed.index || {}).length;
+                    
+                    if (activeFiles.length !== cachedCount) {
+                        console.log(`[RepositoryIndex] Cache is stale (active files: ${activeFiles.length}, cached: ${cachedCount}). Auto-rebuilding...`);
+                        isStale = true;
+                    }
+                }
+            } catch (err) {
+                console.error("[RepositoryIndex] Cache staleness check failed, forcing rebuild:", err);
+                isStale = true;
+            }
+        }
+
+        if (fs.existsSync(cachePath) && !isStale) {
             try {
                 console.log("Loading Repository Index from cache...");
                 const raw = fs.readFileSync(cachePath, "utf-8");
@@ -280,6 +319,10 @@ export class RepositoryIndexService {
 
     public getIndex(): Map<string, IndexNode> {
         return this.index;
+    }
+
+    public getSymbolToPath(): Map<string, string> {
+        return this.symbolToPath;
     }
 
     public getFilePathForSymbol(symbolName: string): string | undefined {

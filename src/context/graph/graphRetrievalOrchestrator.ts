@@ -107,10 +107,11 @@ export class GraphRetrievalOrchestrator {
 
         // 2. Queue Traversal & Graph RAG
         while (!queue.isEmpty() && totalRetrievedChars < this.MAX_TOTAL_CHARS) {
-            const currentPath = queue.dequeue();
-            const currentPriority = queue.peekPriority() ?? 100; // Reference priority score
+            const dequeued = queue.dequeue();
+            if (!dequeued) continue;
+            const { element: currentPath, priority: currentPriority } = dequeued;
 
-            if (!currentPath || visited.has(currentPath)) {
+            if (visited.has(currentPath)) {
                 continue;
             }
 

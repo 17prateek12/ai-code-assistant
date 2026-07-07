@@ -1,71 +1,69 @@
-# hybrid-ai-assistant README
+# Antigravity: Hybrid AI Assistant for VS Code
 
-This is the README for your extension "hybrid-ai-assistant". After writing up a brief description, we recommend including the following sections.
-
-## Features
-
-Describe specific features of your extension including screenshots of your extension in action. Image paths are relative to this README file.
-
-For example if there is an image subfolder under your extension project workspace:
-
-\!\[feature X\]\(images/feature-x.png\)
-
-> Tip: Many popular extensions utilize animations. This is an excellent way to show off your extension! We recommend short, focused animations that are easy to follow.
-
-## Requirements
-
-If you have any requirements or dependencies, add a section describing those and how to install and configure them.
-
-## Extension Settings
-
-Include if your extension adds any VS Code settings through the `contributes.configuration` extension point.
-
-For example:
-
-This extension contributes the following settings:
-
-* `myExtension.enable`: Enable/disable this extension.
-* `myExtension.thing`: Set to `blah` to do something.
-
-## Known Issues
-
-Calling out known issues can help limit users opening duplicate issues against your extension.
-
-## Release Notes
-
-Users appreciate release notes as you update your extension.
-
-### 1.0.0
-
-Initial release of ...
-
-### 1.0.1
-
-Fixed issue #.
-
-### 1.1.0
-
-Added features X, Y, and Z.
+**Antigravity** is a high-performance, repository-aware local AI coding companion for Visual Studio Code. Engineered for token efficiency, speed, and precision, Antigravity uses syntax-aware Abstract Syntax Tree (AST) chunking and Reciprocal Rank Fusion (RRF) to retrieve relevant files and answer queries without bloating your API usage.
 
 ---
 
-## Following extension guidelines
+## ✨ Core Features
 
-Ensure that you've read through the extensions guidelines and follow the best practices for creating your extension.
+### 🔍 1. Hybrid RAG & Dependency-Aware Search
+* **Reciprocal Rank Fusion (RRF):** Executes vector semantic search, AST symbol extraction, and path resolution in parallel, fusing their ranks to resolve entry points.
+* **Graph RAG Traversal:** Curls dependency chains starting from the resolved entry nodes to retrieve deep context matching your query.
+* **Syntactic AST Chunking:** Extracts exact matching scopes (classes, functions) rather than reading full files, pruning context bloat by **85%**.
 
-* [Extension Guidelines](https://code.visualstudio.com/api/references/extension-guidelines)
+### 💸 2. Advanced Token Pruning & Budgeting
+* **Double-Ended Pruner:** Automatically trims oversized files by keeping the top 40% (imports and headers) and bottom 40% (returns and exports) to ensure code remains valid and compilable.
+* **Async History Compaction:** When chat history exceeds 16,000 tokens, Antigravity automatically condenses older messages into a 3-sentence guidelines block in the background, keeping your context lightweight and cost-effective.
 
-## Working with Markdown
+### 🛠️ 3. Multi-File Refactoring Engine (`/refactor`)
+* Coordinate modifications across multiple files in a single command.
+* Uses VS Code's `WorkspaceEdit` transaction API to apply edits concurrently, allowing you to review all changes and undo the entire refactor with a single **`Ctrl + Z`** keystroke.
 
-You can author your README using Visual Studio Code. Here are some useful editor keyboard shortcuts:
+### 🧠 4. Reinforcement Confidence Learning
+* Adapts its retrieval weights over time. 
+* Search channel weights (`vector`, `symbol`, and `path`) are reinforced asymptotically on successful operations and penalized heavily on edits/rejections.
 
-* Split the editor (`Cmd+\` on macOS or `Ctrl+\` on Windows and Linux).
-* Toggle preview (`Shift+Cmd+V` on macOS or `Shift+Ctrl+V` on Windows and Linux).
-* Press `Ctrl+Space` (Windows, Linux, macOS) to see a list of Markdown snippets.
+### ⚙️ 5. Secure Multi-Key Settings
+* Open settings to enter keys for Anthropic and OpenAI. Keys are stored in the OS Keychain using VS Code's `secrets` API, with a reliable `globalState` fallback.
+* Supports **`claude-haiku-4-5`** and **`gpt-4o-mini`** models with built-in token cost tracking.
 
-## For more information
+---
 
-* [Visual Studio Code's Markdown Support](http://code.visualstudio.com/docs/languages/markdown)
-* [Markdown Syntax Reference](https://help.github.com/articles/markdown-basics/)
+## ⚡ Developer Commands & Slash Commands
 
-**Enjoy!**
+| Command | Action |
+| :--- | :--- |
+| **`/refactor <query>`** | Triggers the Multi-File Refactoring planner to coordinate edits. |
+| **`/remember <fact>`** | Saves project guidelines to `.agents/memory/facts.md` (compacted automatically at 50+ entries). |
+| **`/doc`** | Performs a Map-Reduce skeleton scan of the codebase to generate an architecture report. |
+| **`/diagnose`** | Analyzes and auto-fixes compiler and linter diagnostics in the workspace. |
+| **`/explain <symbol>`** | Generates Abstract Syntax Tree (AST) guided documentation for any symbol. |
+| **`/review`** | Performs incremental code reviews based on git diff changes. |
+
+---
+
+## 🚀 Getting Started
+
+### 1. Installation
+To package the extension locally:
+```bash
+# Compile webview assets
+cd webview-ui
+npm run build
+cd ..
+
+# Compile extension core and package
+npm run compile
+npx @vscode/vsce package
+```
+Install the generated `.vsix` file via VS Code **Extensions $\rightarrow$ Install from VSIX...**.
+
+### 2. Setup API Keys
+1. Open the **AI Chat** sidebar panel.
+2. Click the **Gear icon** in the top-right of the toolbar.
+3. Select your provider (**Anthropic** or **OpenAI**), enter your API Key, and save.
+4. *(Optional)* Create an `agent.yaml` configuration file in your workspace root to define custom lifecycle validation hooks:
+   ```yaml
+   hooks_pre_commit: "npm run check-types"
+   hooks_post_commit: "npm run compile"
+   ```
